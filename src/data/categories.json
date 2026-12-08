@@ -1,0 +1,44 @@
+[
+  {
+    "id": 1,
+    "name": "Спортивное питание",
+    "isActive": true,
+    "parentId": null
+  },
+  {
+    "id": 2,
+    "name": "Мерч",
+    "isActive": true,
+    "parentId": null
+  },
+  {
+    "id": 3,
+    "name": "Аксессуары",
+    "isActive": true,
+    "parentId": null
+  },
+  {
+    "id": 4,
+    "name": "Протеины",
+    "isActive": true,
+    "parentId": 1
+  },
+  {
+    "id": 5,
+    "name": "Витамины и минералы",
+    "isActive": true,
+    "parentId": 1
+  },
+  {
+    "id": 6,
+    "name": "Одежда",
+    "isActive": true,
+    "parentId": 2
+  },
+  {
+    "id": 7,
+    "name": "Бутылки и шейкеры",
+    "isActive": true,
+    "parentId": 3
+  }
+]

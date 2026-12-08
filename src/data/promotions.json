@@ -1,0 +1,72 @@
+[
+  {
+    "id": 1,
+    "name": "Скидка на протеины (отключена вручную)",
+    "discountPercent": 10,
+    "dateRanges": [
+      {
+        "from": "2026-12-01T00:00:00+03:00",
+        "to": "2026-12-31T23:59:59+03:00"
+      }
+    ],
+    "isActive": false,
+    "priority": 1,
+    "categoryIds": [4]
+  },
+  {
+    "id": 2,
+    "name": "Скидка на витамины (просрочена)",
+    "discountPercent": 15,
+    "dateRanges": [
+      {
+        "from": "2026-11-01T00:00:00+03:00",
+        "to": "2026-11-30T23:59:59+03:00"
+      }
+    ],
+    "isActive": true,
+    "priority": 2,
+    "categoryIds": [5]
+  },
+  {
+    "id": 3,
+    "name": "Декабрьская скидка на одежду",
+    "discountPercent": 20,
+    "dateRanges": [
+      {
+        "from": "2026-12-01T00:00:00+03:00",
+        "to": "2026-12-31T23:59:59+03:00"
+      }
+    ],
+    "isActive": true,
+    "priority": 3,
+    "categoryIds": [6]
+  },
+  {
+    "id": 4,
+    "name": "Скидка на аксессуары",
+    "discountPercent": 5,
+    "dateRanges": [
+      {
+        "from": "2026-12-01T00:00:00+03:00",
+        "to": "2026-12-31T23:59:59+03:00"
+      }
+    ],
+    "isActive": true,
+    "priority": 4,
+    "categoryIds": [7]
+  },
+  {
+    "id": 5,
+    "name": "Новогодняя скидка на спортивное питание",
+    "discountPercent": 25,
+    "dateRanges": [
+      {
+        "from": "2026-12-01T00:00:00+03:00",
+        "to": "2027-01-31T23:59:59+03:00"
+      }
+    ],
+    "isActive": true,
+    "priority": 5,
+    "categoryIds": [1]
+  }
+]

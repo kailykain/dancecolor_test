@@ -1,0 +1,107 @@
+[
+  {
+    "id": 1,
+    "name": "Протеин Whey Gold 1000 г",
+    "price": 2500,
+    "legalEntityId": 1,
+    "categoryIds": [4]
+  },
+  {
+    "id": 2,
+    "name": "Протеин Iso 100 900 г",
+    "price": 3200,
+    "legalEntityId": 1,
+    "categoryIds": [4]
+  },
+  {
+    "id": 3,
+    "name": "Креатин моногидрат 300 г",
+    "price": 1200,
+    "legalEntityId": 1,
+    "categoryIds": [4, 5]
+  },
+  {
+    "id": 4,
+    "name": "BCAA 2:1:1 250 г",
+    "price": 1800,
+    "legalEntityId": 1,
+    "categoryIds": [4]
+  },
+  {
+    "id": 5,
+    "name": "Гейнер Mass 3000 г",
+    "price": 2900,
+    "legalEntityId": 2,
+    "categoryIds": [4]
+  },
+  {
+    "id": 6,
+    "name": "Витамин D3 2000 ME",
+    "price": 800,
+    "legalEntityId": 1,
+    "categoryIds": [5]
+  },
+  {
+    "id": 7,
+    "name": "Омега-3 1000 мг",
+    "price": 1100,
+    "legalEntityId": 1,
+    "categoryIds": [5]
+  },
+  {
+    "id": 8,
+    "name": "Магний B6",
+    "price": 700,
+    "legalEntityId": 2,
+    "categoryIds": [5, 4]
+  },
+  {
+    "id": 9,
+    "name": "Шейкер Sport 700 мл",
+    "price": 500,
+    "legalEntityId": 2,
+    "categoryIds": [7]
+  },
+  {
+    "id": 10,
+    "name": "Бутылка для воды 1 л",
+    "price": 900,
+    "legalEntityId": 2,
+    "categoryIds": [7, 2]
+  },
+  {
+    "id": 11,
+    "name": "Футболка Dry-Fit",
+    "price": 1500,
+    "legalEntityId": 2,
+    "categoryIds": [6, 2]
+  },
+  {
+    "id": 12,
+    "name": "Худи с логотипом",
+    "price": 3500,
+    "legalEntityId": 2,
+    "categoryIds": [6]
+  },
+  {
+    "id": 13,
+    "name": "Кепка брендированная",
+    "price": 1200,
+    "legalEntityId": 2,
+    "categoryIds": [6, 2]
+  },
+  {
+    "id": 14,
+    "name": "Спортивные носки",
+    "price": 600,
+    "legalEntityId": 2,
+    "categoryIds": [6]
+  },
+  {
+    "id": 15,
+    "name": "Лямка для бутылки",
+    "price": 400,
+    "legalEntityId": 2,
+    "categoryIds": [7]
+  }
+]

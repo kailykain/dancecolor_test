@@ -1,0 +1,35 @@
+[
+  {
+    "id": 1,
+    "name": "Осенняя распродажа (просрочен)",
+    "code": "AUTUMN2026",
+    "discountPercent": 10,
+    "validity": {
+      "from": "2026-10-01T00:00:00+03:00",
+      "to": "2026-10-31T23:59:59+03:00"
+    },
+    "minOrderAmount": 0
+  },
+  {
+    "id": 2,
+    "name": "Скидка от 5000 руб.",
+    "code": "BIGORDER",
+    "discountPercent": 7,
+    "validity": {
+      "from": "2026-12-01T00:00:00+03:00",
+      "to": "2026-12-31T23:59:59+03:00"
+    },
+    "minOrderAmount": 5000
+  },
+  {
+    "id": 3,
+    "name": "Новогодний промокод",
+    "code": "NY2027",
+    "discountPercent": 12,
+    "validity": {
+      "from": "2026-12-01T00:00:00+03:00",
+      "to": "2027-01-15T23:59:59+03:00"
+    },
+    "minOrderAmount": 0
+  }
+]
