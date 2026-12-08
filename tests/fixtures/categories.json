@@ -1,0 +1,26 @@
+[
+  {
+    "id": 10,
+    "name": "Root",
+    "isActive": true,
+    "parentId": null
+  },
+  {
+    "id": 11,
+    "name": "Child",
+    "isActive": true,
+    "parentId": 10
+  },
+  {
+    "id": 12,
+    "name": "Hidden",
+    "isActive": false,
+    "parentId": 10
+  },
+  {
+    "id": 13,
+    "name": "Hidden child",
+    "isActive": true,
+    "parentId": 12
+  }
+]

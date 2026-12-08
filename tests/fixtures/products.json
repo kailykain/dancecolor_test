@@ -1,0 +1,44 @@
+[
+  {
+    "id": 100,
+    "name": "Product in child category",
+    "price": 1000,
+    "legalEntityId": 1,
+    "categoryIds": [11]
+  },
+  {
+    "id": 101,
+    "name": "Product in hidden category",
+    "price": 1000,
+    "legalEntityId": 1,
+    "categoryIds": [12]
+  },
+  {
+    "id": 102,
+    "name": "Product in child of hidden category",
+    "price": 1000,
+    "legalEntityId": 1,
+    "categoryIds": [13]
+  },
+  {
+    "id": 103,
+    "name": "Product with unknown category",
+    "price": 1000,
+    "legalEntityId": 1,
+    "categoryIds": [999]
+  },
+  {
+    "id": 104,
+    "name": "Product with multiple matching promotions",
+    "price": 1000,
+    "legalEntityId": 1,
+    "categoryIds": [11, 13]
+  },
+  {
+    "id": 105,
+    "name": "Product of second legal entity",
+    "price": 1000,
+    "legalEntityId": 2,
+    "categoryIds": [11]
+  }
+]

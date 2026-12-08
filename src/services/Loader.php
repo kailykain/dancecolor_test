@@ -36,12 +36,12 @@ final class Loader
      * Загружает весь каталог целиком.
      *
      * @return array{
-     *     products: Product[],
-     *     categories: Category[],
-     *     legals: LegalEntity[],
-     *     promoCodes: PromoCode[],
-     *     promotions: Promotion[],
-     *     carts: Cart[]
+     *     products: array<int, Product>,
+     *     categories: array<int, Category>,
+     *     legals: array<int, LegalEntity>,
+     *     promoCodes: array<int, PromoCode>,
+     *     promotions: array<int, Promotion>,
+     *     carts: array<int, Cart>
      * }
      */
     public function loadData(): array
@@ -59,11 +59,12 @@ final class Loader
     /**
      * Загружает товары из `products.json`.
      *
-     * @return Product[]
+     * @return array<int, Product> Товары, ключ — идентификатор товара
      */
     public function loadProducts(): array
     {
-        return array_map(
+        return self::indexById(
+            $this->readJson('products.json'),
             static fn (array $row): Product => new Product(
                 id: (int) $row['id'],
                 name: (string) $row['name'],
@@ -71,52 +72,52 @@ final class Loader
                 legalEntityId: (int) $row['legalEntityId'],
                 categoryIds: array_map('intval', $row['categoryIds'] ?? []),
             ),
-            $this->readJson('products.json'),
         );
     }
 
     /**
      * Загружает категории из `categories.json`.
      *
-     * @return Category[]
+     * @return array<int, Category> Категории, ключ — идентификатор категории
      */
     public function loadCategories(): array
     {
-        return array_map(
+        return self::indexById(
+            $this->readJson('categories.json'),
             static fn (array $row): Category => new Category(
                 id: (int) $row['id'],
                 name: (string) $row['name'],
                 isActive: (bool) ($row['isActive'] ?? true),
                 parentId: isset($row['parentId']) ? (int) $row['parentId'] : null,
             ),
-            $this->readJson('categories.json'),
         );
     }
 
     /**
      * Загружает юрлица из `legal_entities.json`.
      *
-     * @return LegalEntity[]
+     * @return array<int, LegalEntity> Юрлица, ключ — идентификатор юрлица
      */
     public function loadLegalEntities(): array
     {
-        return array_map(
+        return self::indexById(
+            $this->readJson('legal_entities.json'),
             static fn (array $row): LegalEntity => new LegalEntity(
                 id: (int) $row['id'],
                 name: (string) $row['name'],
             ),
-            $this->readJson('legal_entities.json'),
         );
     }
 
     /**
      * Загружает промокоды из `promo_codes.json`.
      *
-     * @return PromoCode[]
+     * @return array<int, PromoCode> Промокоды, ключ — идентификатор промокода
      */
     public function loadPromoCodes(): array
     {
-        return array_map(
+        return self::indexById(
+            $this->readJson('promo_codes.json'),
             static fn (array $row): PromoCode => new PromoCode(
                 id: (int) $row['id'],
                 name: (string) $row['name'],
@@ -125,18 +126,18 @@ final class Loader
                 validity: self::createDateRange($row['validity']),
                 minOrderAmount: (int) ($row['minOrderAmount'] ?? 0),
             ),
-            $this->readJson('promo_codes.json'),
         );
     }
 
     /**
      * Загружает акции из `promotions.json`.
      *
-     * @return Promotion[]
+     * @return array<int, Promotion> Акции, ключ — идентификатор акции
      */
     public function loadPromotions(): array
     {
-        return array_map(
+        return self::indexById(
+            $this->readJson('promotions.json'),
             static fn (array $row): Promotion => new Promotion(
                 id: (int) $row['id'],
                 name: (string) $row['name'],
@@ -149,18 +150,18 @@ final class Loader
                 priority: (int) ($row['priority'] ?? 0),
                 categoryIds: array_map('intval', $row['categoryIds'] ?? []),
             ),
-            $this->readJson('promotions.json'),
         );
     }
 
     /**
      * Загружает варианты наполнения корзин из `carts.json`.
      *
-     * @return Cart[]
+     * @return array<int, Cart> Корзины, ключ — идентификатор корзины
      */
     public function loadCarts(): array
     {
-        return array_map(
+        return self::indexById(
+            $this->readJson('carts.json'),
             static fn (array $row): Cart => new Cart(
                 items: $row['items'] ?? [],
                 promoCode: isset($row['promoCode']) ? (string) $row['promoCode'] : null,
@@ -168,8 +169,26 @@ final class Loader
                     ? DeliveryType::fromName((string) $row['deliveryType'])
                     : null,
             ),
-            $this->readJson('carts.json'),
         );
+    }
+
+    /**
+     * Преобразует список «сырых» строк в модели, индексируя результат по `id`.
+     *
+     * @param array<int, array<string, mixed>> $rows   Список строк данных
+     * @param callable(array<string, mixed>): object $mapper Функция создания модели
+     *
+     * @return array<int, object> Модели, ключ — идентификатор из строки данных
+     */
+    private static function indexById(array $rows, callable $mapper): array
+    {
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[(int) $row['id']] = $mapper($row);
+        }
+
+        return $result;
     }
 
     /**
