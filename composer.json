@@ -1,0 +1,14 @@
+{
+    "name": "dancecolor/start",
+    "description": "Тестовое для ВDancecolor",
+    "type": "project",
+    "require-dev": {
+        "phpunit/phpunit": "^13.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Dancecolor\\Start\\": "src/"
+        }
+    },
+    "require": {}
+}
