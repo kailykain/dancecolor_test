@@ -11,6 +11,7 @@ use Dancecolor\Start\models\PromoCode;
 use Dancecolor\Start\models\Promotion;
 use Dancecolor\Start\services\CalculateCart;
 use Dancecolor\Start\services\Loader;
+use Dancecolor\Start\services\PromotionFinder;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -32,6 +33,20 @@ final class CalculateCartTest extends TestCase
     }
 
     /**
+     * Создаёт поисковик акций на фикстурном каталоге данных.
+     */
+    private function createPromotionFinder(): PromotionFinder
+    {
+        $loader = new Loader(self::FIXTURES_DIR);
+
+        return new PromotionFinder(
+            $loader->loadProducts(),
+            $loader->loadCategories(),
+            $loader->loadPromotions(),
+        );
+    }
+
+    /**
      * Фиксированный момент времени, попадающий в диапазоны действующих акций.
      */
     private function moment(): DateTimeImmutable
@@ -42,7 +57,7 @@ final class CalculateCartTest extends TestCase
     /**
      * Вызывает приватный метод сервиса через рефлексию.
      */
-    private function invokePrivate(CalculateCart $service, string $method, mixed ...$args): mixed
+    private function invokePrivate(object $service, string $method, mixed ...$args): mixed
     {
         return (new ReflectionMethod($service, $method))->invoke($service, ...$args);
     }
@@ -63,10 +78,10 @@ final class CalculateCartTest extends TestCase
 
     public function testResolveProductCategoryIdsIncludesAncestors(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
         $product = new Product(id: 100, name: 'x', price: 1000, legalEntityId: 1, categoryIds: [11]);
 
-        $ids = $this->invokePrivate($service, 'resolveProductCategoryIds', $product);
+        $ids = $this->invokePrivate($finder, 'resolveProductCategoryIds', $product);
         sort($ids);
 
         self::assertSame([10, 11], $ids);
@@ -74,19 +89,19 @@ final class CalculateCartTest extends TestCase
 
     public function testResolveProductCategoryIdsKeepsUnknownCategory(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
         $product = new Product(id: 103, name: 'x', price: 1000, legalEntityId: 1, categoryIds: [999]);
 
-        $ids = $this->invokePrivate($service, 'resolveProductCategoryIds', $product);
+        $ids = $this->invokePrivate($finder, 'resolveProductCategoryIds', $product);
 
         self::assertSame([999], $ids);
     }
 
     public function testFilterActiveCategoryIdsExcludesHiddenAndUnknown(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
 
-        $ids = $this->invokePrivate($service, 'filterActiveCategoryIds', [10, 11, 12, 13, 999]);
+        $ids = $this->invokePrivate($finder, 'filterActiveCategoryIds', [10, 11, 12, 13, 999]);
         sort($ids);
 
         self::assertSame([10, 11, 13], $ids);
@@ -96,36 +111,36 @@ final class CalculateCartTest extends TestCase
 
     public function testFindPromotionsForProductAppliesAncestorPromotion(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
 
-        $ids = self::promotionIds($service->findPromotionsForProduct(100, $this->moment()));
+        $ids = self::promotionIds($finder->findPromotionsForProduct(100, $this->moment()));
 
         self::assertSame([205, 200], $ids);
     }
 
     public function testFindPromotionsForProductSkipsInactivePromotion(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
 
-        $ids = self::promotionIds($service->findPromotionsForProduct(100, $this->moment()));
+        $ids = self::promotionIds($finder->findPromotionsForProduct(100, $this->moment()));
 
         self::assertNotContains(203, $ids);
     }
 
     public function testFindPromotionsForProductSkipsExpiredPromotion(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
 
-        $ids = self::promotionIds($service->findPromotionsForProduct(100, $this->moment()));
+        $ids = self::promotionIds($finder->findPromotionsForProduct(100, $this->moment()));
 
         self::assertNotContains(204, $ids);
     }
 
     public function testFindPromotionsForProductSkipsHiddenCategoryPromotion(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
 
-        $ids = self::promotionIds($service->findPromotionsForProduct(101, $this->moment()));
+        $ids = self::promotionIds($finder->findPromotionsForProduct(101, $this->moment()));
 
         self::assertSame([200], $ids);
         self::assertNotContains(201, $ids);
@@ -133,34 +148,34 @@ final class CalculateCartTest extends TestCase
 
     public function testFindPromotionsForProductSortsByPriorityDesc(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
 
-        $ids = self::promotionIds($service->findPromotionsForProduct(104, $this->moment()));
+        $ids = self::promotionIds($finder->findPromotionsForProduct(104, $this->moment()));
 
         self::assertSame([205, 202, 200], $ids);
     }
 
     public function testFindPromotionsForProductReturnsEmptyWhenNoActiveCategories(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
 
-        self::assertSame([], $service->findPromotionsForProduct(103, $this->moment()));
+        self::assertSame([], $finder->findPromotionsForProduct(103, $this->moment()));
     }
 
     public function testFindPromotionsForProductReturnsEmptyForUnknownProduct(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
 
-        self::assertSame([], $service->findPromotionsForProduct(9999, $this->moment()));
+        self::assertSame([], $finder->findPromotionsForProduct(9999, $this->moment()));
     }
 
     // --- Этап 8: выбор одной акции по приоритету ---
 
     public function testSelectPromotionForProductReturnsHighestPriority(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
 
-        $promotion = $service->selectPromotionForProduct(104, $this->moment());
+        $promotion = $finder->selectPromotionForProduct(104, $this->moment());
 
         self::assertInstanceOf(Promotion::class, $promotion);
         self::assertSame(205, $promotion->id);
@@ -168,16 +183,16 @@ final class CalculateCartTest extends TestCase
 
     public function testSelectPromotionForProductReturnsNullWhenNoPromotions(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
 
-        self::assertNull($service->selectPromotionForProduct(103, $this->moment()));
+        self::assertNull($finder->selectPromotionForProduct(103, $this->moment()));
     }
 
     public function testSelectPromotionForProductReturnsNullForUnknownProduct(): void
     {
-        $service = $this->createService();
+        $finder = $this->createPromotionFinder();
 
-        self::assertNull($service->selectPromotionForProduct(9999, $this->moment()));
+        self::assertNull($finder->selectPromotionForProduct(9999, $this->moment()));
     }
 
     // --- Проверка промокода ---
@@ -238,7 +253,7 @@ final class CalculateCartTest extends TestCase
 
     public function testCalculateBuildsCartProductsWithPromotionAndPromoCode(): void
     {
-        $cart = new Cart([100 => 2], 'ACTIVE10');
+        $cart = new Cart([100 => 2], 'ACTIVE10', DeliveryType::Pickup);
         $service = new CalculateCart($cart, false, new Loader(self::FIXTURES_DIR));
 
         $service->calculate($this->moment());
@@ -263,7 +278,7 @@ final class CalculateCartTest extends TestCase
 
     public function testCalculateAppliesAuthorizedUserDiscountWhenNoPromotion(): void
     {
-        $cart = new Cart([103 => 1]);
+        $cart = new Cart([103 => 1], null, DeliveryType::Pickup);
         $service = new CalculateCart($cart, true, new Loader(self::FIXTURES_DIR));
 
         $service->calculate($this->moment());
@@ -280,7 +295,7 @@ final class CalculateCartTest extends TestCase
 
     public function testCalculateUsesZeroDiscountForUnauthorizedUserWithoutPromotion(): void
     {
-        $cart = new Cart([103 => 1]);
+        $cart = new Cart([103 => 1], null, DeliveryType::Pickup);
         $service = new CalculateCart($cart, false, new Loader(self::FIXTURES_DIR));
 
         $service->calculate($this->moment());
@@ -295,7 +310,7 @@ final class CalculateCartTest extends TestCase
 
     public function testCalculateIgnoresExpiredPromoCode(): void
     {
-        $cart = new Cart([100 => 1], 'EXPIRED');
+        $cart = new Cart([100 => 1], 'EXPIRED', DeliveryType::Pickup);
         $service = new CalculateCart($cart, false, new Loader(self::FIXTURES_DIR));
 
         $service->calculate($this->moment());
@@ -305,7 +320,7 @@ final class CalculateCartTest extends TestCase
 
     public function testCalculateSkipsUnknownProducts(): void
     {
-        $cart = new Cart([9999 => 1]);
+        $cart = new Cart([9999 => 1], null, DeliveryType::Pickup);
         $service = new CalculateCart($cart, false, new Loader(self::FIXTURES_DIR));
 
         $service->calculate($this->moment());
@@ -317,7 +332,7 @@ final class CalculateCartTest extends TestCase
 
     public function testCalculateAddsGiftWithZeroPriceWhenOrderAmountExceedsThreshold(): void
     {
-        $cart = new Cart([100 => 4]);
+        $cart = new Cart([100 => 4], null, DeliveryType::Pickup);
         $service = new CalculateCart($cart, false, new Loader(self::FIXTURES_DIR));
 
         $service->calculate($this->moment(), 102);
@@ -340,7 +355,7 @@ final class CalculateCartTest extends TestCase
     public function testCalculateDoesNotAddGiftWhenOrderAmountIsNotAboveThreshold(): void
     {
         // Ровно 3000 — порог строго больше, подарок не добавляется.
-        $cart = new Cart([100 => 3]);
+        $cart = new Cart([100 => 3], null, DeliveryType::Pickup);
         $service = new CalculateCart($cart, false, new Loader(self::FIXTURES_DIR));
 
         $service->calculate($this->moment(), 102);
@@ -423,14 +438,13 @@ final class CalculateCartTest extends TestCase
         self::assertSame($result['deliveryCost'] + $legalEntitiesTotal, $result['total']);
     }
 
-    public function testBuildResultThrowsWhenDeliveryTypeIsNotSet(): void
+    public function testCalculateThrowsWhenDeliveryTypeIsNotSet(): void
     {
         $cart = new Cart([100 => 1]);
         $service = new CalculateCart($cart, false, new Loader(self::FIXTURES_DIR));
-        $service->calculate($this->moment());
 
         $this->expectException(RuntimeException::class);
 
-        $service->buildResult();
+        $service->calculate($this->moment());
     }
 }

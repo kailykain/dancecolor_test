@@ -6,11 +6,9 @@ namespace Dancecolor\Start\services;
 
 use Dancecolor\Start\cart\Cart;
 use Dancecolor\Start\delivery\DeliveryMethodInterface;
-use Dancecolor\Start\models\Category;
 use Dancecolor\Start\models\LegalEntity;
 use Dancecolor\Start\models\Product;
 use Dancecolor\Start\models\PromoCode;
-use Dancecolor\Start\models\Promotion;
 use Dancecolor\Start\services\Loader;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -39,6 +37,11 @@ final class CalculateCart
     protected array $all_data;
 
     /**
+     * Поиск актуальных акций, действующих на товар.
+     */
+    private readonly PromotionFinder $promotionFinder;
+
+    /**
      * @param Cart $cart         Корзина для расчёта
      * @param bool $isAuthorized Авторизован ли пользователь
      */
@@ -48,26 +51,143 @@ final class CalculateCart
         ?Loader $loader = null,
     ) {
         $this->all_data = ($loader ?? new Loader())->loadData();
+
+        $this->promotionFinder = new PromotionFinder(
+            $this->all_data['products'],
+            $this->all_data['categories'],
+            $this->all_data['promotions'],
+        );
+
+        // Базовый список товаров корзины формируется сразу при создании сервиса.
+        $this->cart_products = $this->buildCartProducts();
     }
 
     /**
      * Выполняет расчёт корзины.
      *
+     * Последовательно применяет промокод, акции по товарам, добавляет подарок,
+     * рассчитывает доставку и строит итоговый результат.
+     *
      * @return array<string, mixed> Результат расчёта корзины
      */
     public function calculate(?DateTimeImmutable $moment = null, ?int $giftProductId = null): array
     {
-        // Формируем промежуточный массив по товарам корзины.
-        $this->cart_products = [];
+        // Применение промокода (один раз на весь заказ).
+        $promoCodeDiscount = $this->applyPromoCode($moment);
 
-        // Промокод корзины проверяем один раз на весь заказ.
+        // Перебор корзины и применение акций.
+        $this->applyPromotions($moment, $promoCodeDiscount);
+
+        // Сумма товаров до применения скидок.
+        $orderAmount = $this->calculateOrderAmount();
+
+        // Добавление подарка.
+        $this->addGift($orderAmount, $giftProductId);
+
+        // Расчёт доставки.
+        $deliveryCost = $this->calculateDeliveryCost($orderAmount);
+
+        // Построение результата.
+        return $this->buildResult($deliveryCost);
+    }
+
+    /**
+     * Определяет скидку по промокоду корзины.
+     *
+     * Промокод проверяется один раз на весь заказ. Если промокод не задан,
+     * не найден или его срок действия истёк — возвращается 0.
+     *
+     * @param DateTimeImmutable|null $moment Момент времени для проверки срока действия
+     *
+     * @return int Скидка по промокоду, %
+     */
+    private function applyPromoCode(?DateTimeImmutable $moment): int
+    {
         $cartPromoCode = $this->cart->getPromoCode();
-        $promoCode = $cartPromoCode !== null
-            ? $this->findActivePromoCode($cartPromoCode, $moment)
-            : null;
-        $promoCodeDiscount = $promoCode?->discountPercent ?? 0;
 
-        // Сумма товаров в корзине до применения скидок.
+        if ($cartPromoCode === null) {
+            return 0;
+        }
+
+        $promoCode = $this->findActivePromoCode($cartPromoCode, $moment);
+
+        return $promoCode?->discountPercent ?? 0;
+    }
+
+    /**
+     * Формирует базовый список товаров корзины без скидок.
+     *
+     * На основе позиций корзины создаёт строки $this->cart_products. Неизвестные
+     * товары (отсутствующие в каталоге) пропускаются. Скидки проставляются позже
+     * в applyPromotions().
+     *
+     * @return array<int, array<string, mixed>> Базовые строки товаров корзины
+     */
+    private function buildCartProducts(): array
+    {
+        $cartProducts = [];
+
+        foreach ($this->cart->getItems() as $productId => $quantity) {
+            $product = $this->all_data['products'][$productId] ?? null;
+
+            if (!$product instanceof Product) {
+                continue;
+            }
+
+            $cartProducts[] = [
+                'productId' => $product->id,
+                'productName' => $product->name,
+                'legalEntityId' => $product->legalEntityId,
+                'price' => $product->price,
+                'promotionId' => null,
+                'promotionDiscount' => 0,
+                'promoCodeDiscount' => 0,
+                'quantity' => $quantity,
+                'total' => $product->price * $quantity,
+            ];
+        }
+
+        return $cartProducts;
+    }
+
+    /**
+     * Применяет к товарам корзины акции и промокод.
+     *
+     * Обновляет строки $this->cart_products: определяет акцию товара, суммирует
+     * её скидку со скидкой промокода и пересчитывает итог позиции.
+     *
+     * @param DateTimeImmutable|null $moment           Момент времени для проверки акций
+     * @param int                    $promoCodeDiscount Скидка по промокоду, %
+     */
+    private function applyPromotions(?DateTimeImmutable $moment, int $promoCodeDiscount): void
+    {
+        foreach ($this->cart_products as $index => $row) {
+            // Определяем акцию для товара и процент скидки по ней.
+            $productPromotion = $this->resolveProductPromotion((int) $row['productId'], $moment);
+            $promotionId = $productPromotion['promotionId'];
+            $promotionDiscount = $productPromotion['promotionDiscount'];
+
+            // Скидка по акции и по промокоду суммируются.
+            $totalDiscountPercent = $promotionDiscount + $promoCodeDiscount;
+            $total = (int) round($row['price'] * $row['quantity'] * (100 - $totalDiscountPercent) / 100);
+
+            $this->cart_products[$index]['promotionId'] = $promotionId;
+            $this->cart_products[$index]['promotionDiscount'] = $promotionDiscount;
+            $this->cart_products[$index]['promoCodeDiscount'] = $promoCodeDiscount;
+            $this->cart_products[$index]['total'] = $total;
+        }
+    }
+
+    /**
+     * Считает сумму товаров корзины до применения скидок.
+     *
+     * Неизвестные товары (отсутствующие в каталоге) не учитываются. Сумма нужна
+     * для расчёта стоимости доставки и порога добавления подарка.
+     *
+     * @return int Сумма товаров в корзине до применения скидок
+     */
+    private function calculateOrderAmount(): int
+    {
         $orderAmount = 0;
 
         foreach ($this->cart->getItems() as $productId => $quantity) {
@@ -78,59 +198,80 @@ final class CalculateCart
             }
 
             $orderAmount += $product->price * $quantity;
+        }
 
-            $promotion = $this->selectPromotionForProduct($productId, $moment);
+        return $orderAmount;
+    }
 
-            if ($promotion !== null) {
-                // Действует акция — берём её id и процент скидки.
-                $promotionId = $promotion->id;
-                $promotionDiscount = $promotion->discountPercent;
-            } elseif ($this->isAuthorized) {
-                // Акции нет, но пользователь авторизован — скидка 5%, id акции пустой.
-                $promotionId = null;
-                $promotionDiscount = self::AUTHORIZED_USER_DISCOUNT_PERCENT;
-            } else {
-                // Акции нет и пользователь не авторизован — скидки нет.
-                $promotionId = null;
-                $promotionDiscount = 0;
-            }
+    /**
+     * Добавляет подарочный товар с нулевой ценой, если сумма заказа выше порога.
+     *
+     * @param int      $orderAmount   Сумма товаров в корзине до применения скидок
+     * @param int|null $giftProductId Идентификатор товара-подарка (для тестов)
+     */
+    private function addGift(int $orderAmount, ?int $giftProductId): void
+    {
+        if ($orderAmount <= self::GIFT_ORDER_AMOUNT_THRESHOLD) {
+            return;
+        }
 
-            // Скидка по акции и по промокоду суммируются.
-            $totalDiscountPercent = $promotionDiscount + $promoCodeDiscount;
-            $total = (int) round($product->price * $quantity * (100 - $totalDiscountPercent) / 100);
+        $gift = $this->pickGiftProduct($giftProductId);
 
-            $this->cart_products[] = [
-                'productId' => $product->id,
-                'productName' => $product->name,
-                'legalEntityId' => $product->legalEntityId,
-                'price' => $product->price,
-                'promotionId' => $promotionId,
-                'promotionDiscount' => $promotionDiscount,
-                'promoCodeDiscount' => $promoCodeDiscount,
-                'quantity' => $quantity,
-                'total' => $total,
+        if ($gift === null) {
+            return;
+        }
+
+        $this->cart_products[] = [
+            'productId' => $gift->id,
+            'productName' => $gift->name,
+            'legalEntityId' => $gift->legalEntityId,
+            'price' => 0,
+            'promotionId' => null,
+            'promotionDiscount' => 0,
+            'promoCodeDiscount' => 0,
+            'quantity' => 1,
+            'total' => 0,
+        ];
+    }
+
+    /**
+     * Определяет акцию для товара и процент скидки по ней.
+     *
+     * Если для товара действует акция — возвращает её идентификатор и процент
+     * скидки. Если акции нет, но пользователь авторизован — применяется скидка
+     * авторизованного пользователя без привязки к акции (id акции пустой).
+     * Иначе скидка отсутствует.
+     *
+     * @param int                    $productId Идентификатор товара
+     * @param DateTimeImmutable|null $moment    Момент времени для проверки действия акции
+     *
+     * @return array{promotionId: int|null, promotionDiscount: int}
+     */
+    private function resolveProductPromotion(int $productId, ?DateTimeImmutable $moment): array
+    {
+        $promotion = $this->promotionFinder->selectPromotionForProduct($productId, $moment);
+
+        if ($promotion !== null) {
+            // Действует акция — берём её id и процент скидки.
+            return [
+                'promotionId' => $promotion->id,
+                'promotionDiscount' => $promotion->discountPercent,
             ];
         }
 
-        // Если сумма товаров до скидок превышает порог — добавляем подарок с нулевой ценой.
-        if ($orderAmount > self::GIFT_ORDER_AMOUNT_THRESHOLD) {
-            $gift = $this->pickGiftProduct($giftProductId);
-
-            if ($gift !== null) {
-                $this->cart_products[] = [
-                    'productId' => $gift->id,
-                    'productName' => $gift->name,
-                    'legalEntityId' => $gift->legalEntityId,
-                    'price' => 0,
-                    'promotionId' => null,
-                    'promotionDiscount' => 0,
-                    'promoCodeDiscount' => 0,
-                    'quantity' => 1,
-                    'total' => 0,
-                ];
-            }
+        if ($this->isAuthorized) {
+            // Акции нет, но пользователь авторизован — скидка 5%, id акции пустой.
+            return [
+                'promotionId' => null,
+                'promotionDiscount' => self::AUTHORIZED_USER_DISCOUNT_PERCENT,
+            ];
         }
-        return $this->buildResult();
+
+        // Акции нет и пользователь не авторизован — скидки нет.
+        return [
+            'promotionId' => null,
+            'promotionDiscount' => 0,
+        ];
     }
 
     /**
@@ -163,6 +304,8 @@ final class CalculateCart
      * Использует $this->cart_products, заполненный в calculate(). Общий итог
      * равен сумме стоимости доставки и итогов по всем юрлицам.
      *
+     * @param int|null $deliveryCost Стоимость доставки; если не передана — рассчитывается
+     *
      * @return array{
      *     prices: array<int, array{productId: int, productName: string, total: int}>,
      *     total: int,
@@ -170,7 +313,7 @@ final class CalculateCart
      *     legalEntities: array<int, array{legalEntityId: int, legalEntityName: string, total: int}>
      * }
      */
-    public function buildResult(): array
+    public function buildResult(?int $deliveryCost = null): array
     {
         $prices = [];
         $legalEntityTotals = [];
@@ -192,7 +335,7 @@ final class CalculateCart
             $orderAmount += $row['total'];
         }
 
-        $deliveryCost = $this->calculateDeliveryCost($orderAmountBeforeDiscount);
+        $deliveryCost ??= $this->calculateDeliveryCost($orderAmountBeforeDiscount);
 
         $legalEntities = [];
         $legalEntitiesTotal = 0;
@@ -211,7 +354,7 @@ final class CalculateCart
 
         return [
             'prices' => $prices,
-            'total' => $orderAmount,
+            'total' => $orderAmount + $deliveryCost,
             'deliveryCost' => $deliveryCost,
             'legalEntities' => $legalEntities,
         ];
@@ -221,7 +364,9 @@ final class CalculateCart
      * Возвращает стоимость доставки для указанной суммы заказа.
      *
      * Стоимость зависит от выбранного способа доставки; если способ не задан —
-     * доставка бесплатна.
+     * выбрасывается исключение.
+     *
+     * @throws RuntimeException Если способ доставки не задан или некорректен
      */
     private function calculateDeliveryCost(int $orderAmountBeforeDiscount): int
     {
@@ -250,76 +395,6 @@ final class CalculateCart
     public function getCartProducts(): array
     {
         return $this->cart_products;
-    }
-
-    /**
-     * Находит акции, действующие для товара с указанным идентификатором.
-     *
-     * Учитываются активность акции и её диапазоны дат (по московскому времени),
-     * связь акции с категориями many-to-many, действие акции на вложенные
-     * категории, а также правило «если категория скрыта — её акция не применяется».
-     * Возвращённые акции отсортированы по убыванию приоритета: первая акция —
-     * акция с наибольшим приоритетом. Возврат всех подходящих акций оставляет
-     * возможность применения нескольких акций.
-     *
-     * @param int                    $productId Идентификатор товара
-     * @param DateTimeImmutable|null $moment    Момент времени для проверки действия акции
-     *
-     * @return Promotion[] Список действующих акций, отсортированный по убыванию приоритета
-     */
-    public function findPromotionsForProduct(int $productId, ?DateTimeImmutable $moment = null): array
-    {
-        $product = $this->all_data['products'][$productId] ?? null;
-
-        if (!$product instanceof Product) {
-            return [];
-        }
-
-        $moment ??= new DateTimeImmutable('now', new DateTimeZone('Europe/Moscow'));
-
-        $productCategoryIds = $this->resolveProductCategoryIds($product);
-        $activeCategoryIds = $this->filterActiveCategoryIds($productCategoryIds);
-
-        $result = [];
-
-        foreach ($this->all_data['promotions'] as $promotion) {
-            if (!$promotion instanceof Promotion) {
-                continue;
-            }
-
-            if (!$promotion->isActiveAt($moment)) {
-                continue;
-            }
-
-            if (array_intersect($promotion->categoryIds, $activeCategoryIds) === []) {
-                continue;
-            }
-
-            $result[] = $promotion;
-        }
-
-        usort(
-            $result,
-            static fn (Promotion $a, Promotion $b): int => $b->priority <=> $a->priority,
-        );
-
-        return $result;
-    }
-
-    /**
-     * Выбирает одну акцию с наибольшим приоритетом для указанного товара.
-     *
-     * Реализует основной сценарий «применять только одну акцию в порядке
-     * приоритета». Если акций нет — возвращает null.
-     *
-     * @param int                    $productId Идентификатор товара
-     * @param DateTimeImmutable|null $moment    Момент времени для проверки действия акции
-     */
-    public function selectPromotionForProduct(int $productId, ?DateTimeImmutable $moment = null): ?Promotion
-    {
-        $promotions = $this->findPromotionsForProduct($productId, $moment);
-
-        return $promotions[0] ?? null;
     }
 
     /**
@@ -376,57 +451,4 @@ final class CalculateCart
         return null;
     }
 
-    /**
-     * Возвращает идентификаторы категорий товара вместе со всеми родительскими
-     * категориями (действие акции распространяется на вложенные категории).
-     *
-     * @return int[] Уникальные идентификаторы категорий
-     */
-    private function resolveProductCategoryIds(Product $product): array
-    {
-        $collected = [];
-        $queue = $product->categoryIds;
-
-        while ($queue !== []) {
-            $categoryId = (int) array_pop($queue);
-
-            if (isset($collected[$categoryId])) {
-                continue;
-            }
-
-            $collected[$categoryId] = true;
-
-            $category = $this->all_data['categories'][$categoryId] ?? null;
-
-            if ($category instanceof Category && $category->parentId !== null) {
-                $queue[] = $category->parentId;
-            }
-        }
-
-        return array_keys($collected);
-    }
-
-    /**
-     * Оставляет только идентификаторы видимых категорий.
-     *
-     * Скрытые и отсутствующие в каталоге категории отбрасываются.
-     *
-     * @param int[] $categoryIds Идентификаторы категорий
-     *
-     * @return int[] Идентификаторы активных категорий
-     */
-    private function filterActiveCategoryIds(array $categoryIds): array
-    {
-        $active = [];
-
-        foreach ($categoryIds as $categoryId) {
-            $category = $this->all_data['categories'][$categoryId] ?? null;
-
-            if ($category instanceof Category && $category->isActive) {
-                $active[] = $categoryId;
-            }
-        }
-
-        return $active;
-    }
 }
